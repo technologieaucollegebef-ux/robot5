@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Codi : Mission Algorithme (20 Niveaux)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap');
+        
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background-color: #e0f2fe; /* Light blue background */
+        }
+
+        .game-grid {
+            display: grid;
+            gap: 4px;
+            background-color: #cbd5e1;
+            padding: 4px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            max-width: 90vw;
+            max-height: 60vh;
+        }
+
+        .cell {
+            width: 45px; /* Slightly smaller for larger grids */
+            height: 45px;
+            background-color: white;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.2s;
+        }
+
+        .cell.wall {
+            background-color: #475569;
+            background-image: repeating-linear-gradient(45deg, #334155 0, #334155 10px, #475569 10px, #475569 20px);
+        }
+
+        .cell.goal {
+            background-color: #dcfce7;
+            border: 2px solid #22c55e;
+        }
+
+        .block-btn {
+            transition: transform 0.1s, box-shadow 0.1s;
+        }
+        
+        .block-btn:active {
+            transform: translateY(2px);
+            box-shadow: none;
+        }
+
+        /* Scratch-like block styles */
+        .scratch-block {
+            padding: 8px 12px;
+            border-radius: 4px;
+            color: white;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 2px 0 rgba(0,0,0,0.2);
+            margin-bottom: 4px;
+            font-size: 0.85rem;
+        }
+
+        .block-move { background-color: #3b82f6; border-color: #2563eb; } /* Blue for motion */
+        .block-turn { background-color: #3b82f6; border-color: #2563eb; }
+        .block-loop { background-color: #f97316; border-color: #ea580c; } /* Orange for control */
+        
+        .program-slot {
+            min-height: 40px;
+            background-color: #f1f5f9;
+            border: 2px dashed #cbd5e1;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            padding: 8px;
+            gap: 4px;
+        }
+
+        .robot {
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), top 0.3s, left 0.3s;
+        }
+
+        /* Confetti animation */
+        @keyframes confetti {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+        }
+        .confetti {
+            position: fixed;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            animation: confetti 2s ease-out forwards;
+            z-index: 50;
+        }
+
+        /* Report Card Style */
+        .report-card {
+            background: #fff;
+            border: 4px solid #3b82f6;
+            border-radius: 1rem;
+            padding: 1rem;
+            position: relative;
+        }
+        .stamp {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            transform: rotate(-15deg);
+            font-size: 3rem;
+            color: #ef4444;
+            border: 4px solid #ef4444;
+            border-radius: 8px;
+            padding: 0 10px;
+            font-weight: bold;
+            opacity: 0.8;
+            mask-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAwIiBoZWlnaHQ9IjEwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSJibGFjayIvPjxjaXJjbGUgY3g9IjEwIiBjeT0iMTAiIHI9IjUiIGZpbGw9IndoaXRlIi8+PC9zdmc+'); /* Simple texture effect */
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- LEFT PANEL: GAME AREA -->
+    <div class="flex-1 flex flex-col items-center justify-center p-4 relative bg-slate-50">
+        <div class="mb-2 text-center z-10 w-full max-w-3xl">
+            <div class="flex justify-between items-end mb-2 px-4">
+                <h1 class="text-2xl md:text-3xl font-bold text-slate-700">🤖 Codi</h1>
+                <div class="bg-white px-4 py-2 rounded-lg shadow-sm border border-slate-200">
+                    <span class="text-xs text-slate-500 uppercase font-bold block">Note Actuelle</span>
+                    <span id="current-score-display" class="text-xl font-bold text-blue-600">0</span><span class="text-slate-400 font-bold">/20</span>
+                </div>
+            </div>
+            
+            <div class="flex items-center justify-center gap-4 mb-2">
+                <button onclick="prevLevel()" class="text-slate-400 hover:text-blue-500"><i class="fas fa-chevron-left"></i></button>
+                <p class="text-slate-500">Niveau <span id="level-indicator" class="font-bold text-blue-600 text-xl">1</span> / 20</p>
+                <button onclick="nextLevel(true)" class="text-slate-400 hover:text-blue-500"><i class="fas fa-chevron-right"></i></button>
+            </div>
+            <p class="text-sm text-slate-500 mt-1 italic max-w-md mx-auto h-10 flex items-center justify-center text-center" id="level-instruction">Amène le robot à la batterie !</p>
+        </div>
+
+        <!-- The Grid -->
+        <div class="relative">
+            <div id="grid-container" class="game-grid mb-4 shadow-xl relative z-0">
+                <!-- Grid generated by JS -->
+            </div>
+            <!-- Status overlay (optional) -->
+        </div>
+
+        <!-- Controls -->
+        <div class="flex gap-4 z-10">
+            <button onclick="runProgram()" id="run-btn" class="bg-green-500 hover:bg-green-600 text-white px-8 py-3 rounded-full font-bold shadow-lg transition flex items-center gap-2 transform hover:scale-105 active:scale-95">
+                <i class="fas fa-play"></i> Démarrer
+            </button>
+            <button onclick="resetLevel()" class="bg-red-400 hover:bg-red-500 text-white px-4 py-3 rounded-full font-bold shadow-lg transition transform hover:scale-105 active:scale-95" title="Réinitialiser le niveau">
+                <i class="fas fa-undo"></i>
+            </button>
+        </div>
+        
+        <!-- Status Message -->
+        <div id="status-msg" class="h-8 mt-2 text-red-500 font-bold text-sm md:text-base text-center"></div>
+    </div>
+
+    <!-- RIGHT PANEL: PROGRAMMING INTERFACE -->
+    <div class="w-full md:w-80 lg:w-96 bg-white border-l border-slate-200 flex flex-col h-[45%] md:h-full shadow-2xl z-20">
+        
+        <!-- Toolbox (Blocks available) -->
+        <div class="p-3 bg-slate-100 border-b border-slate-200">
+            <h2 class="text-xs uppercase tracking-wider text-slate-500 font-bold mb-2">Bibliothèque de Blocs</h2>
+            <div class="grid grid-cols-2 gap-2">
+                <div onclick="addBlock('move')" class="scratch-block block-move block-btn shadow-blue-700">
+                    <i class="fas fa-arrow-up"></i> Avancer
+                </div>
+                <div onclick="addBlock('turnRight')" class="scratch-block block-turn block-btn shadow-blue-700">
+                    <i class="fas fa-redo"></i> Tourner D
+                </div>
+                <div onclick="addBlock('turnLeft')" class="scratch-block block-turn block-btn shadow-blue-700">
+                    <i class="fas fa-undo"></i> Tourner G
+                </div>
+                <!-- Advanced blocks unlocked later -->
+                <div id="repeat-block-btn" onclick="addBlock('repeat')" class="scratch-block block-loop block-btn shadow-orange-700 hidden">
+                    <i class="fas fa-sync"></i> Répéter 2x
+                </div>
+            </div>
+        </div>
+
+        <!-- Workspace (My Program) -->
+        <div class="flex-1 p-3 overflow-y-auto bg-slate-50 flex flex-col relative">
+            <div class="flex justify-between items-center mb-2 sticky top-0 bg-slate-50 py-1 z-10">
+                <h2 class="text-xs uppercase tracking-wider text-slate-500 font-bold">Mon Programme <span id="block-count" class="text-blue-500 ml-1">(0/0)</span></h2>
+                <button onclick="clearProgram()" class="text-xs text-red-400 hover:text-red-600 font-bold hover:underline">Tout effacer</button>
+            </div>
+            
+            <div id="program-area" class="program-slot flex-1 pb-10">
+                <p id="empty-msg" class="text-slate-400 text-center text-sm mt-4 italic">Clique sur les blocs pour construire ton algorithme ici...</p>
+                <!-- Blocks go here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Victory Modal -->
+    <div id="victory-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl p-6 md:p-8 max-w-sm w-full text-center shadow-2xl transform scale-100 animate-bounce-in relative">
+            
+            <!-- Standard Content -->
+            <div id="modal-content-standard">
+                <div class="text-6xl mb-4 animate-pulse">⭐</div>
+                <h2 class="text-2xl font-bold text-slate-800 mb-2">Niveau Réussi !</h2>
+                <div class="bg-blue-50 p-3 rounded-lg mb-4 inline-block">
+                    <span class="text-sm text-blue-800 font-bold">Points gagnés : </span>
+                    <span id="level-points-display" class="text-xl font-bold text-blue-600">+1</span>
+                </div>
+                <p class="text-slate-600 mb-6 text-sm md:text-base" id="victory-text">Ton algorithme a fonctionné parfaitement.</p>
+                <div class="flex gap-2">
+                    <button onclick="nextLevel()" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg transition">
+                        Niveau Suivant <i class="fas fa-arrow-right ml-2"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Final Report Card Content (Hidden by default) -->
+            <div id="modal-content-final" class="hidden">
+                <div class="report-card">
+                    <div id="final-stamp" class="stamp hidden">A</div>
+                    <h2 class="text-3xl font-bold text-slate-800 mb-4 border-b-2 border-slate-200 pb-2">BULLETIN</h2>
+                    
+                    <div class="text-left space-y-3 mb-6">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-500 font-bold">Élève :</span>
+                            <span class="text-slate-800 font-mono">Expert Algorithme</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-500 font-bold">Niveaux complétés :</span>
+                            <span class="text-green-600 font-bold">20/20</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-100 p-4 rounded-lg mb-6">
+                        <p class="text-sm text-slate-500 uppercase font-bold mb-1">Note Finale</p>
+                        <div class="flex items-baseline justify-center">
+                            <span id="final-score" class="text-5xl font-bold text-blue-600">20</span>
+                            <span class="text-2xl text-slate-400 font-bold">/20</span>
+                        </div>
+                    </div>
+
+                    <p id="final-appreciation" class="text-slate-600 italic mb-6">"Excellent travail !"</p>
+
+                    <button onclick="restartGame()" class="w-full bg-slate-700 hover:bg-slate-800 text-white font-bold py-3 rounded-xl shadow-lg transition">
+                        <i class="fas fa-graduation-cap mr-2"></i> Recommencer le cursus
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- GAME CONFIGURATION ---
+        const LEVELS = [
+            // --- DÉBUTANT (1-5) ---
+            { id: 1, gridSize: 5, robotStart: {x: 1, y: 2, dir: 1}, goal: {x: 3, y: 2}, walls: [], instruction: "Bienvenue ! Utilise 'Avancer' pour atteindre la batterie.", maxBlocks: 3, unlockedBlocks: ['move'] },
+            { id: 2, gridSize: 5, robotStart: {x: 1, y: 2, dir: 1}, goal: {x: 3, y: 3}, walls: [], instruction: "Tu dois tourner ! Avance, tourne, puis avance encore.", maxBlocks: 5, unlockedBlocks: ['move', 'turnRight'] },
+            { id: 3, gridSize: 5, robotStart: {x: 3, y: 3, dir: 3}, goal: {x: 1, y: 1}, walls: [], instruction: "Attention à ton orientation de départ (flèche ouest).", maxBlocks: 6, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            { id: 4, gridSize: 5, robotStart: {x: 1, y: 1, dir: 1}, goal: {x: 1, y: 3}, walls: [{x: 2, y: 1}, {x: 2, y: 2}, {x: 2, y: 3}], instruction: "Un mur ! Fais demi-tour ou contourne-le.", maxBlocks: 8, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            { id: 5, gridSize: 5, robotStart: {x: 0, y: 0, dir: 1}, goal: {x: 2, y: 2}, walls: [{x: 1, y: 0}, {x: 2, y: 1}], instruction: "Zig-zag entre les murs.", maxBlocks: 8, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+
+            // --- EXPLORATEUR (6-10) ---
+            { id: 6, gridSize: 6, robotStart: {x: 1, y: 1, dir: 2}, goal: {x: 4, y: 4}, walls: [{x: 1, y: 3}, {x: 2, y: 3}, {x: 3, y: 3}, {x: 3, y: 2}, {x: 3, y: 1}], instruction: "Le chemin est tortueux. Prends ton temps.", maxBlocks: 10, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            
+            // NIVEAU 7 CORRIGE
+            { id: 7, gridSize: 6, robotStart: {x: 2, y: 2, dir: 0}, goal: {x: 2, y: 4}, walls: [{x: 1, y: 2}, {x: 3, y: 2}, {x: 2, y: 1}], instruction: "Tu es encerclé ! La sortie est derrière toi.", maxBlocks: 10, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            
+            { id: 8, gridSize: 6, robotStart: {x: 0, y: 0, dir: 1}, goal: {x: 5, y: 0}, walls: [{x: 2, y: 0}, {x: 2, y: 1}, {x: 4, y: 0}, {x: 4, y: 1}], instruction: "Contourne les piliers par le bas.", maxBlocks: 12, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            { id: 9, gridSize: 6, robotStart: {x: 1, y: 4, dir: 0}, goal: {x: 4, y: 1}, walls: [{x: 1, y: 3}, {x: 2, y: 3}, {x: 3, y: 3}, {x: 3, y: 2}, {x: 4, y: 2}], instruction: "L'escalier inversé.", maxBlocks: 10, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+            { id: 10, gridSize: 7, robotStart: {x: 3, y: 3, dir: 0}, goal: {x: 6, y: 3}, walls: [{x: 4, y: 2}, {x: 4, y: 3}, {x: 4, y: 4}, {x: 5, y: 2}, {x: 5, y: 4}], instruction: "Le gardien de but. Contourne le mur en C.", maxBlocks: 12, unlockedBlocks: ['move', 'turnRight', 'turnLeft'] },
+
+            // --- INGÉNIEUR (11-15) - INTRODUCTION BOUCLES ---
+            { id: 11, gridSize: 8, robotStart: {x: 1, y: 4, dir: 1}, goal: {x: 6, y: 4}, walls: [], instruction: "Nouveau bloc ! 'Répéter 2x' double l'action suivante. Utile pour les longues lignes.", maxBlocks: 6, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 12, gridSize: 8, robotStart: {x: 1, y: 1, dir: 1}, goal: {x: 5, y: 5}, walls: [], instruction: "Escalier régulier. Répète le motif 'Avancer, Tourner'.", maxBlocks: 12, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 13, gridSize: 6, robotStart: {x: 0, y: 0, dir: 1}, goal: {x: 0, y: 5}, walls: [{x: 1, y: 1}, {x: 2, y: 2}, {x: 3, y: 3}, {x: 4, y: 4}], instruction: "Fais le tour complet de la grille.", maxBlocks: 14, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 14, gridSize: 7, robotStart: {x: 1, y: 1, dir: 1}, goal: {x: 5, y: 1}, walls: [{x: 3, y: 1}, {x: 3, y: 2}, {x: 3, y: 0}], instruction: "Un grand U. Utilise Répéter pour les lignes droites.", maxBlocks: 10, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 15, gridSize: 8, robotStart: {x: 2, y: 2, dir: 1}, goal: {x: 5, y: 5}, walls: [{x: 3, y: 2}, {x: 4, y: 3}, {x: 5, y: 4}], instruction: "Diagonale bloquée. Il faut faire des marches.", maxBlocks: 12, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+
+            // --- EXPERT (16-20) ---
+            { id: 16, gridSize: 9, robotStart: {x: 4, y: 4, dir: 0}, goal: {x: 4, y: 1}, walls: [{x:3,y:3},{x:4,y:3},{x:5,y:3}, {x:3,y:2},{x:5,y:2}], instruction: "Sortir de la boîte. L'espace est restreint.", maxBlocks: 10, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 17, gridSize: 8, robotStart: {x: 0, y: 0, dir: 1}, goal: {x: 7, y: 0}, walls: [{x:1,y:0}, {x:3,y:0}, {x:5,y:0}], instruction: "Slalom géant. Optimise ton code !", maxBlocks: 14, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 18, gridSize: 9, robotStart: {x: 1, y: 1, dir: 2}, goal: {x: 7, y: 7}, walls: [{x:1,y:3},{x:2,y:3},{x:3,y:3},{x:4,y:3},{x:5,y:3},{x:6,y:3}], instruction: "Le grand mur. Il faut faire tout le tour.", maxBlocks: 15, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 19, gridSize: 8, robotStart: {x: 0, y: 4, dir: 1}, goal: {x: 7, y: 4}, walls: [{x:2,y:3},{x:2,y:4},{x:2,y:5}, {x:5,y:3},{x:5,y:4},{x:5,y:5}], instruction: "Double chicane. Sois précis.", maxBlocks: 14, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] },
+            { id: 20, gridSize: 10, robotStart: {x: 0, y: 0, dir: 1}, goal: {x: 9, y: 9}, walls: [{x:2,y:2},{x:3,y:2},{x:2,y:3}, {x:6,y:6},{x:7,y:6},{x:6,y:7}, {x:4,y:4}], instruction: "Niveau Final : Le grand voyage. Bonne chance !", maxBlocks: 20, unlockedBlocks: ['move', 'turnRight', 'turnLeft', 'repeat'] }
+        ];
+
+        // --- STATE ---
+        let currentLevelIdx = 0;
+        let program = [];
+        let robotState = { x: 0, y: 0, dir: 1 };
+        let isRunning = false;
+        
+        // SCORE STATE
+        let levelScores = new Array(LEVELS.length).fill(0); // Stores score for each level
+        let currentLevelErrors = 0;
+        
+        // --- DOM ELEMENTS ---
+        const gridContainer = document.getElementById('grid-container');
+        const programArea = document.getElementById('program-area');
+        const emptyMsg = document.getElementById('empty-msg');
+        const victoryModal = document.getElementById('victory-modal');
+        const statusMsg = document.getElementById('status-msg');
+        const blockCount = document.getElementById('block-count');
+        const scoreDisplay = document.getElementById('current-score-display');
+
+        // --- INITIALIZATION ---
+        function initGame() {
+            // Restore progress
+            const savedLevel = localStorage.getItem('codi_level');
+            const savedScores = localStorage.getItem('codi_scores');
+            
+            if (savedLevel && parseInt(savedLevel) < LEVELS.length) {
+                currentLevelIdx = parseInt(savedLevel);
+            }
+            if (savedScores) {
+                try {
+                    levelScores = JSON.parse(savedScores);
+                    // Ensure length match in case level count changed
+                    if(levelScores.length !== LEVELS.length) {
+                        // Preserve old scores, fill rest with 0
+                        const newScores = new Array(LEVELS.length).fill(0);
+                        for(let i=0; i<Math.min(levelScores.length, LEVELS.length); i++) {
+                            newScores[i] = levelScores[i];
+                        }
+                        levelScores = newScores;
+                    }
+                } catch(e) {
+                    console.error("Error parsing scores", e);
+                }
+            }
+            
+            updateGlobalScoreDisplay();
+            loadLevel(currentLevelIdx);
+        }
+
+        function updateGlobalScoreDisplay() {
+            // Sum all levels
+            const total = levelScores.reduce((a, b) => a + b, 0);
+            // Format to 1 decimal place if needed, or int
+            const formatted = Math.round(total * 100) / 100;
+            scoreDisplay.innerText = formatted;
+        }
+
+        function loadLevel(idx) {
+            if (idx < 0 || idx >= LEVELS.length) return;
+            currentLevelIdx = idx;
+            const level = LEVELS[idx];
+            
+            // Update UI Text
+            document.getElementById('level-indicator').innerText = level.id;
+            document.getElementById('level-instruction').innerText = level.instruction;
+            statusMsg.innerText = "";
+            victoryModal.classList.add('hidden');
+            document.getElementById('modal-content-standard').classList.remove('hidden');
+            document.getElementById('modal-content-final').classList.add('hidden');
+            
+            // Manage unlocked blocks
+            document.getElementById('repeat-block-btn').classList.toggle('hidden', !level.unlockedBlocks.includes('repeat'));
+
+            // Reset Level State
+            currentLevelErrors = 0; // Reset error count for this specific attempt
+            
+            // If already scored, we can keep the score or allow retry to improve? 
+            // For simplicity, we just display current score.
+            
+            resetRobotState();
+            clearProgram();
+            renderGrid();
+            updateBlockCount();
+        }
+
+        function resetRobotState() {
+            const level = LEVELS[currentLevelIdx];
+            robotState = { ...level.robotStart };
+            const robotEl = document.getElementById('robot');
+            if(robotEl) {
+                robotEl.style.transition = 'none';
+                updateRobotVisuals(robotEl);
+                robotEl.offsetHeight; 
+                robotEl.style.transition = ''; 
+            }
+        }
+
+        function renderGrid() {
+            const level = LEVELS[currentLevelIdx];
+            gridContainer.innerHTML = '';
+            gridContainer.style.gridTemplateColumns = `repeat(${level.gridSize}, 1fr)`;
+
+            for (let y = 0; y < level.gridSize; y++) {
+                for (let x = 0; x < level.gridSize; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell border border-slate-300 relative';
+                    cell.id = `cell-${x}-${y}`;
+
+                    if (level.gridSize > 8) {
+                        cell.style.width = '35px';
+                        cell.style.height = '35px';
+                        cell.style.fontSize = '16px';
+                    }
+
+                    if (x === level.goal.x && y === level.goal.y) {
+                        cell.classList.add('goal');
+                        cell.innerHTML = '<i class="fas fa-bolt text-green-600"></i>';
+                    }
+
+                    if (level.walls.some(w => w.x === x && w.y === y)) {
+                        cell.classList.add('wall');
+                    }
+
+                    gridContainer.appendChild(cell);
+                }
+            }
+
+            const robot = document.createElement('div');
+            robot.id = 'robot';
+            robot.className = 'robot absolute flex items-center justify-center text-3xl z-10 drop-shadow-lg';
+            if (level.gridSize > 8) {
+                robot.style.width = '35px';
+                robot.style.height = '35px';
+                robot.style.fontSize = '20px';
+            } else {
+                robot.style.width = '45px';
+                robot.style.height = '45px';
+            }
+            robot.innerHTML = '🤖';
+            gridContainer.appendChild(robot);
+            
+            updateRobotVisuals(robot, true);
+        }
+
+        function updateRobotVisuals(robotEl, immediate = false) {
+            const level = LEVELS[currentLevelIdx];
+            const cell = document.getElementById(`cell-${robotState.x}-${robotState.y}`);
+            
+            if (cell) {
+                robotEl.style.left = cell.offsetLeft + 'px';
+                robotEl.style.top = cell.offsetTop + 'px';
+                const rotation = (robotState.dir * 90) % 360;
+                robotEl.style.transform = `rotate(${rotation}deg)`;
+            }
+        }
+
+        // --- PROGRAMMING LOGIC ---
+        function addBlock(type) {
+            if (isRunning) return;
+            const level = LEVELS[currentLevelIdx];
+            if (program.length >= level.maxBlocks) {
+                statusMsg.innerText = "Mémoire pleine !";
+                shakeElement(programArea);
+                return;
+            }
+            program.push(type);
+            renderProgram();
+            updateBlockCount();
+            statusMsg.innerText = "";
+            const area = document.getElementById('program-area').parentElement;
+            area.scrollTop = area.scrollHeight;
+        }
+
+        function clearProgram() {
+            if (isRunning) return;
+            program = [];
+            renderProgram();
+            updateBlockCount();
+        }
+
+        function updateBlockCount() {
+            const level = LEVELS[currentLevelIdx];
+            const countSpan = document.getElementById('block-count');
+            countSpan.innerText = `(${program.length}/${level.maxBlocks})`;
+            if (program.length >= level.maxBlocks) {
+                countSpan.classList.replace('text-blue-500', 'text-red-500');
+            } else {
+                countSpan.classList.replace('text-red-500', 'text-blue-500');
+            }
+        }
+
+        function renderProgram() {
+            programArea.innerHTML = '';
+            if (program.length === 0) {
+                programArea.appendChild(emptyMsg);
+                return;
+            }
+            program.forEach((cmd, idx) => {
+                const el = document.createElement('div');
+                let icon = ''; let text = ''; let colorClass = '';
+                switch(cmd) {
+                    case 'move': icon = 'fa-arrow-up'; text = 'Avancer'; colorClass = 'block-move'; break;
+                    case 'turnRight': icon = 'fa-redo'; text = 'Tourner Droite'; colorClass = 'block-turn'; break;
+                    case 'turnLeft': icon = 'fa-undo'; text = 'Tourner Gauche'; colorClass = 'block-turn'; break;
+                    case 'repeat': icon = 'fa-sync'; text = 'Répéter 2x'; colorClass = 'block-loop'; break;
+                }
+                el.className = `scratch-block ${colorClass} flex justify-between items-center group relative animate-[fadeIn_0.2s]`;
+                el.innerHTML = `
+                    <div class="flex items-center gap-2"><i class="fas ${icon}"></i> ${text}</div>
+                    <div class="text-xs opacity-50 font-mono">${idx + 1}</div>
+                    <button onclick="removeBlock(${idx})" class="absolute right-[-10px] bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center opacity-0 group-hover:opacity-100 transition shadow-sm text-xs border border-white z-20">×</button>
+                `;
+                programArea.appendChild(el);
+            });
+        }
+
+        function removeBlock(idx) {
+            if (isRunning) return;
+            program.splice(idx, 1);
+            renderProgram();
+            updateBlockCount();
+        }
+
+        // --- EXECUTION ENGINE ---
+        function registerError(msg) {
+            statusMsg.innerText = msg;
+            shakeElement(document.getElementById('grid-container'));
+            isRunning = false;
+            document.getElementById('run-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            // TRACK ERROR for this level
+            currentLevelErrors++;
+            
+            // NOTE: We don't save score on failure, only on success. 
+            // But the 'currentLevelErrors' will persist until level reload/win.
+        }
+
+        async function runProgram() {
+            if (isRunning || program.length === 0) return;
+            
+            isRunning = true;
+            resetRobotState(); 
+            document.getElementById('run-btn').classList.add('opacity-50', 'cursor-not-allowed');
+            statusMsg.innerText = "Exécution en cours...";
+
+            let actions = [];
+            for (let i = 0; i < program.length; i++) {
+                if (program[i] === 'repeat') {
+                    if (i + 1 < program.length) {
+                        actions.push(program[i+1]);
+                        actions.push(program[i+1]);
+                        i++; 
+                    }
+                } else {
+                    actions.push(program[i]);
+                }
+            }
+
+            for (let i = 0; i < actions.length; i++) {
+                await executeAction(actions[i]);
+                
+                if (checkCollision()) {
+                    registerError("Aïe ! Le robot a foncé dans un mur !");
+                    return;
+                }
+                
+                const level = LEVELS[currentLevelIdx];
+                if (robotState.x < 0 || robotState.x >= level.gridSize || robotState.y < 0 || robotState.y >= level.gridSize) {
+                     registerError("Le robot est sorti de la zone !");
+                     return;
+                }
+
+                if (checkGoal()) {
+                    triggerWin();
+                    isRunning = false;
+                    document.getElementById('run-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+                    return;
+                }
+            }
+
+            if (!checkGoal()) {
+                statusMsg.innerText = "Programme terminé. La batterie n'est pas atteinte.";
+            }
+
+            isRunning = false;
+            document.getElementById('run-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        function executeAction(action) {
+            return new Promise(resolve => {
+                setTimeout(() => {
+                    const level = LEVELS[currentLevelIdx];
+                    if (action === 'move') {
+                        let newX = robotState.x;
+                        let newY = robotState.y;
+                        if (robotState.dir === 0) newY--; 
+                        else if (robotState.dir === 1) newX++; 
+                        else if (robotState.dir === 2) newY++; 
+                        else if (robotState.dir === 3) newX--; 
+                        robotState.x = newX;
+                        robotState.y = newY;
+                    } else if (action === 'turnRight') {
+                        robotState.dir = (robotState.dir + 1) % 4;
+                    } else if (action === 'turnLeft') {
+                        robotState.dir = (robotState.dir + 3) % 4; 
+                    }
+                    const robotEl = document.getElementById('robot');
+                    updateRobotVisuals(robotEl);
+                    resolve();
+                }, 500); 
+            });
+        }
+
+        function checkCollision() {
+            const level = LEVELS[currentLevelIdx];
+            if (level.walls.some(w => w.x === robotState.x && w.y === robotState.y)) {
+                return true;
+            }
+            return false;
+        }
+
+        function checkGoal() {
+            const level = LEVELS[currentLevelIdx];
+            return robotState.x === level.goal.x && robotState.y === level.goal.y;
+        }
+
+        function resetLevel() {
+            if (isRunning) return;
+            resetRobotState();
+            statusMsg.innerText = "";
+            // We do NOT reset currentLevelErrors here to penalize retries, 
+            // OR we could reset if we want a "fresh start" policy.
+            // Pedagogical choice: Keep errors to penalize "brute force".
+        }
+
+        function prevLevel() {
+            if (currentLevelIdx > 0) {
+                loadLevel(currentLevelIdx - 1);
+            }
+        }
+        
+        function nextLevel(manual = false) {
+             if (manual && currentLevelIdx >= LEVELS.length -1) return;
+             
+             if (currentLevelIdx < LEVELS.length - 1) {
+                loadLevel(currentLevelIdx + 1);
+                localStorage.setItem('codi_level', currentLevelIdx);
+            } else {
+                victoryModal.classList.add('hidden');
+                currentLevelIdx = 0;
+                loadLevel(0);
+                statusMsg.innerText = "Jeu terminé ! Retour au début.";
+            }
+        }
+
+        function restartGame() {
+            levelScores = new Array(LEVELS.length).fill(0);
+            currentLevelIdx = 0;
+            localStorage.setItem('codi_level', 0);
+            localStorage.setItem('codi_scores', JSON.stringify(levelScores));
+            victoryModal.classList.add('hidden');
+            loadLevel(0);
+            updateGlobalScoreDisplay();
+        }
+
+        function triggerWin() {
+            createConfetti();
+            const level = LEVELS[currentLevelIdx];
+            
+            // CALCULATE SCORE FOR THIS LEVEL
+            // 1 point max. Deduct 0.25 per error. Minimum 0.25 if completed.
+            let points = Math.max(0.25, 1 - (currentLevelErrors * 0.25));
+            
+            // Only update score if it's better than before (or if it was 0)
+            if (points > levelScores[currentLevelIdx]) {
+                levelScores[currentLevelIdx] = points;
+                localStorage.setItem('codi_scores', JSON.stringify(levelScores));
+            }
+            
+            updateGlobalScoreDisplay();
+            
+            // Display points in modal
+            document.getElementById('level-points-display').innerText = "+" + points;
+
+            if (currentLevelIdx >= LEVELS.length - 1) {
+                showFinalReport();
+            } else {
+                document.getElementById('modal-content-standard').classList.remove('hidden');
+                document.getElementById('modal-content-final').classList.add('hidden');
+                document.getElementById('victory-text').innerText = "Niveau " + level.id + " terminé ! Prêt pour la suite ?";
+                victoryModal.classList.remove('hidden');
+            }
+        }
+
+        function showFinalReport() {
+            const totalScore = levelScores.reduce((a, b) => a + b, 0);
+            const finalScore = Math.round(totalScore * 100) / 100;
+            
+            let appreciation = "Bon travail !";
+            let stamp = "B";
+
+            if (finalScore >= 19) { appreciation = "PARFAIT ! Tu es un génie du code !"; stamp = "A+"; }
+            else if (finalScore >= 16) { appreciation = "Excellent travail !"; stamp = "A"; }
+            else if (finalScore >= 14) { appreciation = "Très bien !"; stamp = "B+"; }
+            else if (finalScore >= 10) { appreciation = "Bien, continue tes efforts."; stamp = "B"; }
+            else { appreciation = "Tu peux faire mieux !"; stamp = "C"; }
+
+            document.getElementById('final-score').innerText = finalScore;
+            // No simple error count anymore, as it's per level
+            document.getElementById('final-appreciation').innerText = `"${appreciation}"`;
+            document.getElementById('final-stamp').innerText = stamp;
+            document.getElementById('final-stamp').classList.remove('hidden');
+
+            document.getElementById('modal-content-standard').classList.add('hidden');
+            document.getElementById('modal-content-final').classList.remove('hidden');
+            
+            victoryModal.classList.remove('hidden');
+        }
+
+        // --- EFFECTS ---
+        function shakeElement(el) {
+            el.style.transform = "translateX(5px)";
+            setTimeout(() => el.style.transform = "translateX(-5px)", 50);
+            setTimeout(() => el.style.transform = "translateX(5px)", 100);
+            setTimeout(() => el.style.transform = "translateX(0)", 150);
+        }
+
+        function createConfetti() {
+            for(let i=0; i<50; i++) {
+                const conf = document.createElement('div');
+                conf.className = 'confetti';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.backgroundColor = ['#ff0', '#f00', '#0f0', '#00f', '#f0f'][Math.floor(Math.random()*5)];
+                conf.style.animationDuration = (Math.random() * 2 + 1) + 's';
+                document.body.appendChild(conf);
+                setTimeout(() => conf.remove(), 3000);
+            }
+        }
+
+        // Start
+        window.onload = initGame;
+
+    </script>
+</body>
+</html>
